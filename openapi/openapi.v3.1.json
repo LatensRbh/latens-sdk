@@ -1,0 +1,219 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "LATENS Autonomous Agent Read-Only API",
+    "version": "1.0.0",
+    "description": "Read-only GPU discovery, normalized provider offer search, deterministic compute cost calculation, and synchronization telemetry for autonomous AI agents. Does not expose private compute requests or permit billable execution."
+  },
+  "servers": [
+    {
+      "url": "https://latens.trade",
+      "description": "LATENS API Origin"
+    }
+  ],
+  "paths": {
+    "/api/v1/agent/models": {
+      "get": {
+        "operationId": "discoverGpuModels",
+        "summary": "Discover available normalized GPU models and price floors",
+        "responses": {
+          "200": {
+            "description": "Normalized GPU model catalog"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        }
+      }
+    },
+    "/api/v1/agent/offers": {
+      "get": {
+        "operationId": "searchGpuOffers",
+        "summary": "Search normalized GPU rental offers across Vast.ai, Runpod, CUDO Compute, Vultr Cloud GPU, Akash Network, Lambda Cloud, Crusoe Cloud, and Scaleway",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "min_vram_gb",
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "max_price_per_gpu_usd",
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "vast",
+                "runpod",
+                "cudo",
+                "vultr",
+                "akash",
+                "lambda",
+                "crusoe",
+                "scaleway"
+              ]
+            }
+          },
+          {
+            "name": "region",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "gpu_count",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "all_dedicated",
+                "dedicated_instance",
+                "secure_pod",
+                "community_pod",
+                "cloud_vm",
+                "bare_metal",
+                "decentralized_lease",
+                "interruptible_spot"
+              ]
+            }
+          },
+          {
+            "name": "available_only",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "default": "true"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Filtered normalized GPU offers"
+          },
+          "400": {
+            "description": "Invalid filter parameters"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        }
+      }
+    },
+    "/api/v1/agent/calculate": {
+      "post": {
+        "operationId": "calculateRentalCost",
+        "summary": "Deterministically calculate total GPU-hours and estimated rental cost",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "duration_hours"
+                ],
+                "properties": {
+                  "offer_id": {
+                    "type": "string"
+                  },
+                  "gpu_model": {
+                    "type": "string"
+                  },
+                  "gpu_count": {
+                    "type": "integer",
+                    "default": 1
+                  },
+                  "duration_hours": {
+                    "type": "number"
+                  },
+                  "hourly_price_per_gpu_usd": {
+                    "type": "number"
+                  },
+                  "storage_gb": {
+                    "type": "number",
+                    "default": 0
+                  },
+                  "storage_cost_per_gb_month_usd": {
+                    "type": "number"
+                  },
+                  "egress_gb": {
+                    "type": "number",
+                    "default": 0
+                  },
+                  "egress_cost_per_gb_usd": {
+                    "type": "number"
+                  },
+                  "additional_flat_fees_usd": {
+                    "type": "number",
+                    "default": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Deterministic cost breakdown"
+          },
+          "400": {
+            "description": "Invalid calculation input"
+          },
+          "404": {
+            "description": "Referenced offer_id not found"
+          }
+        }
+      }
+    },
+    "/api/v1/agent/status": {
+      "get": {
+        "operationId": "getProviderStatus",
+        "summary": "Retrieve current GPU provider synchronization health and timestamps",
+        "responses": {
+          "200": {
+            "description": "Provider status summary"
+          }
+        }
+      }
+    }
+  }
+}
