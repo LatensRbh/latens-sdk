@@ -1,0 +1,105 @@
+import { isValidEvmAddress } from "./standing.js";
+export class LatensReadOnlyClient {
+    baseUrl;
+    walletAddress;
+    fetcher;
+    timeoutMs;
+    constructor(options) {
+        this.baseUrl = (options?.baseUrl ?? "https://latens.trade").replace(/\/+$/, "");
+        const candidate = options?.walletAddress?.trim() ?? "";
+        this.walletAddress = isValidEvmAddress(candidate) ? candidate : null;
+        this.fetcher = options?.fetchImpl ?? fetch;
+        this.timeoutMs = options?.timeoutMs ?? 15_000;
+    }
+    async listOffers(query = {}) {
+        const params = new URLSearchParams();
+        const resolvedModel = query.model ?? query.gpu_model;
+        const resolvedMaxPrice = query.max_price_per_gpu_usd ?? query.max_hourly_usd;
+        if (resolvedModel)
+            params.set("model", resolvedModel);
+        if (query.provider)
+            params.set("provider", query.provider);
+        if (query.category)
+            params.set("category", query.category);
+        if (query.min_vram_gb !== undefined)
+            params.set("min_vram_gb", String(query.min_vram_gb));
+        if (resolvedMaxPrice !== undefined) {
+            params.set("max_price_per_gpu_usd", String(resolvedMaxPrice));
+        }
+        if (query.gpu_count !== undefined)
+            params.set("gpu_count", String(query.gpu_count));
+        if (query.region)
+            params.set("region", query.region);
+        if (query.available_only !== undefined) {
+            params.set("available_only", query.available_only ? "true" : "false");
+        }
+        if (query.limit !== undefined)
+            params.set("limit", String(query.limit));
+        const qs = params.toString();
+        const raw = await this.requestJson(`/api/v1/agent/offers${qs ? `?${qs}` : ""}`);
+        const list = raw.data ?? raw.offers ?? [];
+        return {
+            count: raw.count ?? list.length,
+            offers: list,
+            data: list,
+            last_synced_at: raw.last_synced_at,
+        };
+    }
+    async listModels() {
+        const raw = await this.requestJson("/api/v1/agent/models");
+        const models = raw.data ?? raw.models ?? [];
+        return { count: raw.count ?? models.length, models };
+    }
+    async calculateCost(input) {
+        return this.requestJson("/api/v1/agent/calculate", {
+            method: "POST",
+            body: input,
+        });
+    }
+    async getProviderStatus() {
+        return this.requestJson("/api/v1/agent/status");
+    }
+    async getTokenStanding(address, options) {
+        const target = (address ?? this.walletAddress ?? "").trim();
+        const params = new URLSearchParams();
+        if (target) {
+            if (!isValidEvmAddress(target)) {
+                throw new TypeError("Invalid 42-character EVM wallet address.");
+            }
+            params.set("address", target);
+        }
+        if (options?.refresh) {
+            params.set("refresh", "1");
+        }
+        const qs = params.toString();
+        return this.requestJson(`/api/token/standing${qs ? `?${qs}` : ""}`);
+    }
+    async requestJson(pathname, init) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+        try {
+            const headers = {
+                Accept: "application/json",
+            };
+            if (this.walletAddress) {
+                headers["X-Latens-Wallet"] = this.walletAddress;
+            }
+            if (init?.body !== undefined) {
+                headers["Content-Type"] = "application/json";
+            }
+            const res = await this.fetcher(`${this.baseUrl}${pathname}`, {
+                method: init?.method ?? "GET",
+                headers,
+                body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
+                signal: controller.signal,
+            });
+            if (!res.ok) {
+                throw new Error(`LATENS API HTTP ${res.status} on ${pathname}`);
+            }
+            return (await res.json());
+        }
+        finally {
+            clearTimeout(timer);
+        }
+    }
+}

@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "LATENS Autonomous Agent Read-Only API",
-    "version": "1.0.0",
-    "description": "Read-only GPU discovery, normalized provider offer search, deterministic compute cost calculation, and synchronization telemetry for autonomous AI agents. Does not expose private compute requests or permit billable execution."
+    "version": "1.1.0",
+    "description": "Read-only GPU discovery, normalized provider offer search, deterministic compute cost calculation, and synchronization telemetry for autonomous AI agents. Agents supplying X-Latens-Wallet with verified on-chain $LTNS holdings on Robinhood Chain (4663) unlock up to 600 req/min read and 900 req/min calculation throughput."
   },
   "servers": [
     {

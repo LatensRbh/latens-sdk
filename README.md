@@ -10,6 +10,14 @@ TypeScript SDK, GPU hardware taxonomy normalizer, deterministic rental cost calc
 - **$LTNS Holder Standing & Throughput Scaling**: Pass `walletAddress` to attach `X-Latens-Wallet` automatically on every request (scaling rate limits from `60` up to `600` read RPM and `900` calculation RPM on Robinhood Chain `4663`), inspect live wallet standing via `getTokenStanding()`, and compute OTC Desk fee bps deterministically.
 - **Strict Security Boundary**: Read-only client design with zero wallet custody, zero delegated spending, and zero access to encrypted Private Compute Desk payloads.
 
+## Installation
+
+Install directly from GitHub (prebuilt ESM + TypeScript declarations included, zero runtime dependencies):
+
+```bash
+npm install github:LatensRbh/latens-sdk
+```
+
 ## Quick Start
 
 ```ts

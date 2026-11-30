@@ -1,0 +1,63 @@
+import type { AgentCalculateInput, AgentOffersQuery, HolderTierId, NormalizedGpuOffer, TokenStandingResponse } from "./types.js";
+export interface LatensClientOptions {
+    baseUrl?: string;
+    walletAddress?: string;
+    fetchImpl?: typeof fetch;
+    timeoutMs?: number;
+}
+export declare class LatensReadOnlyClient {
+    private readonly baseUrl;
+    private readonly walletAddress;
+    private readonly fetcher;
+    private readonly timeoutMs;
+    constructor(options?: LatensClientOptions);
+    listOffers(query?: AgentOffersQuery): Promise<{
+        count: number;
+        offers: NormalizedGpuOffer[];
+        data: NormalizedGpuOffer[];
+        last_synced_at?: string | null;
+    }>;
+    listModels(): Promise<{
+        count: number;
+        models: Array<{
+            gpu_model: string;
+            manufacturer: string;
+            available_offer_count: number;
+            min_price_per_gpu_usd: number;
+            median_price_per_gpu_usd: number;
+            vram_per_gpu_gb: number;
+            providers: string[];
+        }>;
+    }>;
+    calculateCost(input: AgentCalculateInput): Promise<{
+        read_only: boolean;
+        deterministic: boolean;
+        data: Record<string, unknown>;
+    }>;
+    getProviderStatus(): Promise<{
+        caller_holder_tier?: HolderTierId;
+        ecosystem_token?: {
+            ticker: string;
+            contract_address: string;
+            decimals: number;
+            total_supply: number;
+            wallet_header: string;
+        };
+        summary: {
+            totalOffers: number;
+            connectedProviders: number;
+            totalProviders: number;
+            lastSyncedAt: string | null;
+        };
+        providers: Array<{
+            provider: string;
+            status: string;
+            offerCount?: number;
+            offer_count?: number;
+        }>;
+    }>;
+    getTokenStanding(address?: string, options?: {
+        refresh?: boolean;
+    }): Promise<TokenStandingResponse>;
+    private requestJson;
+}

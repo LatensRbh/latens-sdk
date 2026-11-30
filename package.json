@@ -1,6 +1,6 @@
 {
   "name": "@latens/sdk",
-  "version": "0.2.0",
+  "version": "1.1.0",
   "description": "TypeScript SDK, GPU hardware normalizer, deterministic compute cost calculator, and $LTNS holder tier engine for the LATENS Read-Only Agent API v1.",
   "type": "module",
   "main": "./dist/index.js",
