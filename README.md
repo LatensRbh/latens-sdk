@@ -1,12 +1,13 @@
 # `@latens/sdk`
 
-TypeScript SDK, GPU hardware taxonomy normalizer, and deterministic rental cost calculator for the **LATENS Read-Only Agent API v1** ([https://latens.trade](https://latens.trade)).
+TypeScript SDK, GPU hardware taxonomy normalizer, deterministic rental cost calculator, and `$LTNS` on-chain utility client for the **LATENS Read-Only Agent API v1** ([https://latens.trade](https://latens.trade)).
 
 ## Capabilities
 
 - **Read-Only Multi-Cloud Discovery**: Query normalized GPU offers across **Vast.ai**, **Runpod**, **CUDO Compute**, **Vultr Cloud GPU**, **Akash Network**, **Lambda Cloud**, **Crusoe Cloud**, and **Scaleway**.
 - **Explicit Category & Precision Separation**: Preserves `confirmed_offer` vs `catalog_starting` pricing precision alongside explicit product categories (`dedicated_instance`, `secure_pod`, `community_pod`, `cloud_vm`, `bare_metal`, `decentralized_lease`, `interruptible_spot`).
-- **Deterministic Rental Cost Calculator**: Exact total cost of ownership (`TCO`) computation combining hourly GPU compute, persistent block storage amortization, and outbound network egress.
+- **Deterministic Rental Cost Calculator**: Exact total cost of ownership (`TCO`) computation combining hourly GPU compute, persistent block storage amortization (`730` hours/month), and outbound network egress.
+- **$LTNS Holder Standing & Throughput Scaling**: Pass `walletAddress` to attach `X-Latens-Wallet` automatically on every request (scaling rate limits from `60` up to `600` read RPM and `900` calculation RPM on Robinhood Chain `4663`), inspect live wallet standing via `getTokenStanding()`, and compute OTC Desk fee bps deterministically.
 - **Strict Security Boundary**: Read-only client design with zero wallet custody, zero delegated spending, and zero access to encrypted Private Compute Desk payloads.
 
 ## Quick Start
@@ -15,14 +16,17 @@ TypeScript SDK, GPU hardware taxonomy normalizer, and deterministic rental cost 
 import {
   LatensReadOnlyClient,
   calculateDeterministicComputeCost,
+  calculateEffectiveDeskFeeBps,
+  resolveHolderTier,
 } from "@latens/sdk";
 
 const client = new LatensReadOnlyClient({
   baseUrl: "https://latens.trade",
+  walletAddress: "0xe5e702641ea86f4ae6cc3cdaed2b886f976be044",
 });
 
 const { offers } = await client.listOffers({
-  gpu_model: "H100 SXM",
+  model: "H100 SXM",
   min_vram_gb: 80,
   limit: 5,
 });
@@ -36,13 +40,28 @@ if (offers[0]) {
     storageCostPerGbMonthUsd: offers[0].storage_cost_per_gb_month_usd ?? 0.1,
   });
 
-  console.log(offers[0].provider, quote.totalEstimatedUsd);
+  const { tier } = resolveHolderTier(1_250_000);
+  const fee = calculateEffectiveDeskFeeBps(tier.id, "LTNS");
+
+  console.log(offers[0].provider, quote.totalEstimatedUsd, tier.label, fee.effectiveFeeBps);
 }
 ```
+
+## $LTNS Tier Thresholds (`0x6c29b040f7d139c93d22f8d6e29b1528e3ca4bf9`)
+
+| Tier | Holding | OTC Desk Fee | AI Broker (15m) | Agent Read / Calc RPM |
+| :- | :- | :- | :- | :- |
+| **Open Access** (`open`) | `0 $LTNS` | `1.00%` (`100 bps`) | `30` | `60` / `90` |
+| **Verified Holder** (`verified`) | `100,000 $LTNS` | `0.75%` (`75 bps`) | `75` | `150` / `225` |
+| **Priority Desk** (`priority`) | `1,000,000 $LTNS` | `0.50%` (`50 bps`) | `150` | `300` / `450` |
+| **Institutional** (`institutional`) | `5,000,000 $LTNS` | `0.00%` (`0 bps`) | `300` | `600` / `900` |
+
+Settling a Private Compute Desk RFQ in `$LTNS` applies an extra `15 bps` (`0.15%`) fee reduction down to a `0 bps` floor.
 
 ## Live Endpoints
 
 - Base URL: `https://latens.trade`
+- Utility & Wallet Inspector: `https://latens.trade/utility`
 - OpenAPI 3.1 Specification: `https://latens.trade/api/v1/openapi.json`
 - Documentation: `https://latens.trade/docs`
 - Ecosystem Chain: Robinhood Chain (`Chain ID 4663`)

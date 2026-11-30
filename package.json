@@ -1,7 +1,7 @@
 {
   "name": "@latens/sdk",
-  "version": "0.1.0",
-  "description": "TypeScript SDK, GPU hardware normalizer, and deterministic compute cost calculator for the LATENS Read-Only Agent API v1.",
+  "version": "0.2.0",
+  "description": "TypeScript SDK, GPU hardware normalizer, deterministic compute cost calculator, and $LTNS holder tier engine for the LATENS Read-Only Agent API v1.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -21,12 +21,13 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test tests/sdk.test.mjs"
+    "test": "tsc -p tsconfig.json && node --test tests/sdk.test.mjs"
   },
   "keywords": [
     "gpu",
     "compute",
     "ai-agents",
+    "ltns",
     "robinhood-chain",
     "cloud-pricing",
     "openapi",

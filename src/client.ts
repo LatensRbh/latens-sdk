@@ -1,18 +1,29 @@
-import type { AgentOffersQuery, NormalizedGpuOffer } from "./types.js";
+import { isValidEvmAddress } from "./standing.js";
+import type {
+  AgentCalculateInput,
+  AgentOffersQuery,
+  HolderTierId,
+  NormalizedGpuOffer,
+  TokenStandingResponse,
+} from "./types.js";
 
 export interface LatensClientOptions {
   baseUrl?: string;
+  walletAddress?: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
 }
 
 export class LatensReadOnlyClient {
   private readonly baseUrl: string;
+  private readonly walletAddress: string | null;
   private readonly fetcher: typeof fetch;
   private readonly timeoutMs: number;
 
   constructor(options?: LatensClientOptions) {
     this.baseUrl = (options?.baseUrl ?? "https://latens.trade").replace(/\/+$/, "");
+    const candidate = options?.walletAddress?.trim() ?? "";
+    this.walletAddress = isValidEvmAddress(candidate) ? candidate : null;
     this.fetcher = options?.fetchImpl ?? fetch;
     this.timeoutMs = options?.timeoutMs ?? 15_000;
   }
@@ -20,16 +31,42 @@ export class LatensReadOnlyClient {
   async listOffers(query: AgentOffersQuery = {}): Promise<{
     count: number;
     offers: NormalizedGpuOffer[];
+    data: NormalizedGpuOffer[];
+    last_synced_at?: string | null;
   }> {
     const params = new URLSearchParams();
-    for (const [key, value] of Object.entries(query)) {
-      if (value !== undefined && value !== null) {
-        params.set(key, String(value));
-      }
+    const resolvedModel = query.model ?? query.gpu_model;
+    const resolvedMaxPrice = query.max_price_per_gpu_usd ?? query.max_hourly_usd;
+
+    if (resolvedModel) params.set("model", resolvedModel);
+    if (query.provider) params.set("provider", query.provider);
+    if (query.category) params.set("category", query.category);
+    if (query.min_vram_gb !== undefined) params.set("min_vram_gb", String(query.min_vram_gb));
+    if (resolvedMaxPrice !== undefined) {
+      params.set("max_price_per_gpu_usd", String(resolvedMaxPrice));
     }
+    if (query.gpu_count !== undefined) params.set("gpu_count", String(query.gpu_count));
+    if (query.region) params.set("region", query.region);
+    if (query.available_only !== undefined) {
+      params.set("available_only", query.available_only ? "true" : "false");
+    }
+    if (query.limit !== undefined) params.set("limit", String(query.limit));
+
     const qs = params.toString();
-    const path = `/api/v1/agent/offers${qs ? `?${qs}` : ""}`;
-    return this.getJson(path);
+    const raw = await this.requestJson<{
+      count: number;
+      data?: NormalizedGpuOffer[];
+      offers?: NormalizedGpuOffer[];
+      last_synced_at?: string | null;
+    }>(`/api/v1/agent/offers${qs ? `?${qs}` : ""}`);
+
+    const list = raw.data ?? raw.offers ?? [];
+    return {
+      count: raw.count ?? list.length,
+      offers: list,
+      data: list,
+      last_synced_at: raw.last_synced_at,
+    };
   }
 
   async listModels(): Promise<{
@@ -37,17 +74,59 @@ export class LatensReadOnlyClient {
     models: Array<{
       gpu_model: string;
       manufacturer: string;
-      offer_count: number;
-      min_hourly_usd: number;
-      median_hourly_usd: number;
+      available_offer_count: number;
+      min_price_per_gpu_usd: number;
+      median_price_per_gpu_usd: number;
       vram_per_gpu_gb: number;
       providers: string[];
     }>;
   }> {
-    return this.getJson("/api/v1/agent/models");
+    const raw = await this.requestJson<{
+      count: number;
+      data?: Array<{
+        gpu_model: string;
+        manufacturer: string;
+        available_offer_count: number;
+        min_price_per_gpu_usd: number;
+        median_price_per_gpu_usd: number;
+        vram_per_gpu_gb: number;
+        providers: string[];
+      }>;
+      models?: Array<{
+        gpu_model: string;
+        manufacturer: string;
+        available_offer_count: number;
+        min_price_per_gpu_usd: number;
+        median_price_per_gpu_usd: number;
+        vram_per_gpu_gb: number;
+        providers: string[];
+      }>;
+    }>("/api/v1/agent/models");
+
+    const models = raw.data ?? raw.models ?? [];
+    return { count: raw.count ?? models.length, models };
+  }
+
+  async calculateCost(input: AgentCalculateInput): Promise<{
+    read_only: boolean;
+    deterministic: boolean;
+    data: Record<string, unknown>;
+  }> {
+    return this.requestJson("/api/v1/agent/calculate", {
+      method: "POST",
+      body: input,
+    });
   }
 
   async getProviderStatus(): Promise<{
+    caller_holder_tier?: HolderTierId;
+    ecosystem_token?: {
+      ticker: string;
+      contract_address: string;
+      decimals: number;
+      total_supply: number;
+      wallet_header: string;
+    };
     summary: {
       totalOffers: number;
       connectedProviders: number;
@@ -57,19 +136,53 @@ export class LatensReadOnlyClient {
     providers: Array<{
       provider: string;
       status: string;
-      offer_count: number;
+      offerCount?: number;
+      offer_count?: number;
     }>;
   }> {
-    return this.getJson("/api/v1/agent/status");
+    return this.requestJson("/api/v1/agent/status");
   }
 
-  private async getJson<T>(pathname: string): Promise<T> {
+  async getTokenStanding(
+    address?: string,
+    options?: { refresh?: boolean }
+  ): Promise<TokenStandingResponse> {
+    const target = (address ?? this.walletAddress ?? "").trim();
+    const params = new URLSearchParams();
+    if (target) {
+      if (!isValidEvmAddress(target)) {
+        throw new TypeError("Invalid 42-character EVM wallet address.");
+      }
+      params.set("address", target);
+    }
+    if (options?.refresh) {
+      params.set("refresh", "1");
+    }
+    const qs = params.toString();
+    return this.requestJson(`/api/token/standing${qs ? `?${qs}` : ""}`);
+  }
+
+  private async requestJson<T>(
+    pathname: string,
+    init?: { method?: "GET" | "POST"; body?: unknown }
+  ): Promise<T> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
+      const headers: Record<string, string> = {
+        Accept: "application/json",
+      };
+      if (this.walletAddress) {
+        headers["X-Latens-Wallet"] = this.walletAddress;
+      }
+      if (init?.body !== undefined) {
+        headers["Content-Type"] = "application/json";
+      }
+
       const res = await this.fetcher(`${this.baseUrl}${pathname}`, {
-        method: "GET",
-        headers: { Accept: "application/json" },
+        method: init?.method ?? "GET",
+        headers,
+        body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
         signal: controller.signal,
       });
       if (!res.ok) {
