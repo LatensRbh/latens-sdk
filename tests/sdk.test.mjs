@@ -5,7 +5,9 @@ import {
   LatensReadOnlyClient,
   calculateDeterministicComputeCost,
   calculateEffectiveDeskFeeBps,
+  estimateLlmVramRequirements,
   normalizeGpuModelName,
+  rankOffersByTco,
   resolveHolderTier,
 } from "../dist/index.js";
 
@@ -46,7 +48,147 @@ test("$LTNS tier resolution and desk settlement rebate match Robinhood Chain pro
   assert.equal(institutionalLtns.effectiveFeeBps, 0);
 });
 
-test("LatensReadOnlyClient attaches X-Latens-Wallet and maps canonical query params", async () => {
+test("LLM VRAM estimator computes weights, KV cache, training overhead, and valid GPU layouts", () => {
+  const q4Small = estimateLlmVramRequirements({
+    parameterCountBillions: 8,
+    quantization: "q4_k_m",
+    mode: "inference",
+    contextLength: 8192,
+  });
+  assert.ok(q4Small.recommendedVramGb < 24);
+  assert.ok(
+    q4Small.recommendedConfigs.some((c) => c.gpuModel === "RTX 3090" && c.gpuCount === 1)
+  );
+
+  const bf16SeventyB = estimateLlmVramRequirements({
+    parameterCountBillions: 70,
+    quantization: "bf16",
+    mode: "inference",
+    contextLength: 16384,
+  });
+  assert.ok(bf16SeventyB.recommendedVramGb > 140);
+  assert.ok(bf16SeventyB.recommendedVramGb < 220);
+  assert.ok(
+    bf16SeventyB.recommendedConfigs.some((c) => c.gpuModel === "H100 SXM" && c.gpuCount >= 2)
+  );
+
+  const fullTrain7B = estimateLlmVramRequirements({
+    parameterCountBillions: 7,
+    quantization: "bf16",
+    mode: "full_finetune",
+  });
+  assert.ok(fullTrain7B.trainingOverheadGb > fullTrain7B.weightsGb);
+});
+
+test("Multi-offer TCO ranker filters unavailable offers, includes storage/egress, and computes spread", () => {
+  const sampleOffers = [
+    {
+      id: "vast:1",
+      provider: "vast",
+      provider_offer_id: "1",
+      gpu_model: "A100 PCIe",
+      gpu_raw_name: "A100 PCIe",
+      manufacturer: "NVIDIA",
+      gpu_count: 1,
+      vram_per_gpu_gb: 80,
+      total_vram_gb: 80,
+      hourly_price_usd: 0.93,
+      price_per_gpu_usd: 0.93,
+      currency: "USD",
+      price_precision: "confirmed_offer",
+      product_category: "dedicated_instance",
+      region: "Bulgaria, BG",
+      country_code: "BG",
+      availability_status: "available",
+      reliability_score: 0.99,
+      storage_cost_per_gb_month_usd: 0.2,
+      egress_cost_per_gb_usd: 0.004,
+      cpu_cores: 32,
+      system_ram_gb: 128,
+      disk_space_gb: 500,
+      cuda_version: "12.8",
+      source_url: "https://cloud.vast.ai",
+      fetched_at: "2026-12-01T00:00:00Z",
+      is_stale: false,
+    },
+    {
+      id: "vultr:2",
+      provider: "vultr",
+      provider_offer_id: "2",
+      gpu_model: "A100 PCIe",
+      gpu_raw_name: "A100 PCIe",
+      manufacturer: "NVIDIA",
+      gpu_count: 1,
+      vram_per_gpu_gb: 80,
+      total_vram_gb: 80,
+      hourly_price_usd: 2.6,
+      price_per_gpu_usd: 2.6,
+      currency: "USD",
+      price_precision: "confirmed_offer",
+      product_category: "cloud_vm",
+      region: "US, Newark, NJ",
+      country_code: "US",
+      availability_status: "available",
+      reliability_score: null,
+      storage_cost_per_gb_month_usd: 0.1,
+      egress_cost_per_gb_usd: 0.01,
+      cpu_cores: 16,
+      system_ram_gb: 120,
+      disk_space_gb: 500,
+      cuda_version: "12.4",
+      source_url: "https://vultr.com",
+      fetched_at: "2026-12-01T00:00:00Z",
+      is_stale: false,
+    },
+    {
+      id: "lambda:unavailable",
+      provider: "lambda",
+      provider_offer_id: "3",
+      gpu_model: "H100 SXM",
+      gpu_raw_name: "H100 SXM",
+      manufacturer: "NVIDIA",
+      gpu_count: 8,
+      vram_per_gpu_gb: 80,
+      total_vram_gb: 640,
+      hourly_price_usd: 31.92,
+      price_per_gpu_usd: 3.99,
+      currency: "USD",
+      price_precision: "catalog_starting",
+      product_category: "cloud_vm",
+      region: "IN, Mumbai",
+      country_code: "IN",
+      availability_status: "unavailable",
+      reliability_score: null,
+      storage_cost_per_gb_month_usd: null,
+      egress_cost_per_gb_usd: null,
+      cpu_cores: 208,
+      system_ram_gb: 1800,
+      disk_space_gb: 24780,
+      cuda_version: "12.4",
+      source_url: "https://cloud.lambda.com",
+      fetched_at: "2026-12-01T00:00:00Z",
+      is_stale: false,
+    },
+  ];
+
+  const comparison = rankOffersByTco(sampleOffers, {
+    durationHours: 100,
+    minTotalVramGb: 80,
+    storageGb: 730,
+    egressGb: 100,
+    confirmedOnly: true,
+    holderTier: "priority",
+    settlementAsset: "LTNS",
+  });
+
+  assert.equal(comparison.eligibleCount, 2);
+  assert.equal(comparison.ranked[0].offerId, "vast:1");
+  assert.equal(comparison.effectiveDeskFeeBps, 35);
+  assert.ok(comparison.spreadMultiplier > 2);
+  assert.ok(comparison.ranked[0].savingsVsMostExpensiveUsd > 140);
+});
+
+test("LatensReadOnlyClient attaches X-Latens-Wallet, maps query params, and compares workloads", async () => {
   let capturedUrl = "";
   let capturedWallet = "";
   const wallet = "0xe5e702641ea86f4ae6cc3cdaed2b886f976be044";
@@ -60,7 +202,7 @@ test("LatensReadOnlyClient attaches X-Latens-Wallet and maps canonical query par
       if (headers && typeof headers === "object" && !Array.isArray(headers)) {
         capturedWallet = Reflect.get(headers, "X-Latens-Wallet") || "";
       }
-      return new Response(JSON.stringify({ count: 1, data: [] }), {
+      return new Response(JSON.stringify({ count: 0, data: [] }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });
@@ -71,4 +213,11 @@ test("LatensReadOnlyClient attaches X-Latens-Wallet and maps canonical query par
   assert.equal(capturedWallet, wallet);
   assert.ok(capturedUrl.includes("model=H100+SXM"));
   assert.ok(capturedUrl.includes("max_price_per_gpu_usd=3.5"));
+
+  const plan = await client.compareLiveOffersForWorkload({
+    workload: { parameterCountBillions: 14, quantization: "q4_k_m", mode: "inference" },
+    comparison: { durationHours: 24, storageGb: 200 },
+  });
+  assert.ok(plan.sizing.recommendedVramGb > 10);
+  assert.equal(plan.comparison.durationHours, 24);
 });

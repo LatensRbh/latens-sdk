@@ -1,9 +1,14 @@
+import { estimateLlmVramRequirements, rankOffersByTco } from "./sizing.js";
 import { isValidEvmAddress } from "./standing.js";
 import type {
   AgentCalculateInput,
   AgentOffersQuery,
   HolderTierId,
+  LlmSizingInput,
+  LlmSizingResult,
   NormalizedGpuOffer,
+  OfferTcoComparisonOptions,
+  OfferTcoComparisonResult,
   TokenStandingResponse,
 } from "./types.js";
 
@@ -160,6 +165,28 @@ export class LatensReadOnlyClient {
     }
     const qs = params.toString();
     return this.requestJson(`/api/token/standing${qs ? `?${qs}` : ""}`);
+  }
+
+  async compareLiveOffersForWorkload(params: {
+    workload: LlmSizingInput;
+    comparison: OfferTcoComparisonOptions;
+    query?: AgentOffersQuery;
+  }): Promise<{
+    sizing: LlmSizingResult;
+    comparison: OfferTcoComparisonResult;
+  }> {
+    const sizing = estimateLlmVramRequirements(params.workload);
+    const { offers } = await this.listOffers({
+      available_only: params.comparison.availableOnly ?? true,
+      limit: params.query?.limit ?? 100,
+      ...params.query,
+    });
+    const comparison = rankOffersByTco(offers, {
+      ...params.comparison,
+      minTotalVramGb:
+        params.comparison.minTotalVramGb ?? sizing.recommendedVramGb,
+    });
+    return { sizing, comparison };
   }
 
   private async requestJson<T>(

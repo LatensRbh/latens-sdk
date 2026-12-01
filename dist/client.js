@@ -1,3 +1,4 @@
+import { estimateLlmVramRequirements, rankOffersByTco } from "./sizing.js";
 import { isValidEvmAddress } from "./standing.js";
 export class LatensReadOnlyClient {
     baseUrl;
@@ -73,6 +74,19 @@ export class LatensReadOnlyClient {
         }
         const qs = params.toString();
         return this.requestJson(`/api/token/standing${qs ? `?${qs}` : ""}`);
+    }
+    async compareLiveOffersForWorkload(params) {
+        const sizing = estimateLlmVramRequirements(params.workload);
+        const { offers } = await this.listOffers({
+            available_only: params.comparison.availableOnly ?? true,
+            limit: params.query?.limit ?? 100,
+            ...params.query,
+        });
+        const comparison = rankOffersByTco(offers, {
+            ...params.comparison,
+            minTotalVramGb: params.comparison.minTotalVramGb ?? sizing.recommendedVramGb,
+        });
+        return { sizing, comparison };
     }
     async requestJson(pathname, init) {
         const controller = new AbortController();

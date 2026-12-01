@@ -1,4 +1,4 @@
-import type { AgentCalculateInput, AgentOffersQuery, HolderTierId, NormalizedGpuOffer, TokenStandingResponse } from "./types.js";
+import type { AgentCalculateInput, AgentOffersQuery, HolderTierId, LlmSizingInput, LlmSizingResult, NormalizedGpuOffer, OfferTcoComparisonOptions, OfferTcoComparisonResult, TokenStandingResponse } from "./types.js";
 export interface LatensClientOptions {
     baseUrl?: string;
     walletAddress?: string;
@@ -59,5 +59,13 @@ export declare class LatensReadOnlyClient {
     getTokenStanding(address?: string, options?: {
         refresh?: boolean;
     }): Promise<TokenStandingResponse>;
+    compareLiveOffersForWorkload(params: {
+        workload: LlmSizingInput;
+        comparison: OfferTcoComparisonOptions;
+        query?: AgentOffersQuery;
+    }): Promise<{
+        sizing: LlmSizingResult;
+        comparison: OfferTcoComparisonResult;
+    }>;
     private requestJson;
 }

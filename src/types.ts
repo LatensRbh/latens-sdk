@@ -148,3 +148,95 @@ export interface ComputeCostBreakdown {
   effectiveHourlyUsd: number;
   currency: "USD";
 }
+
+export type LlmQuantization =
+  | "fp32"
+  | "fp16"
+  | "bf16"
+  | "fp8"
+  | "int8"
+  | "q8_0"
+  | "q4_k_m"
+  | "int4";
+
+export type LlmWorkloadMode = "inference" | "lora_finetune" | "full_finetune";
+
+export interface LlmSizingInput {
+  parameterCountBillions: number;
+  quantization?: LlmQuantization;
+  mode?: LlmWorkloadMode;
+  contextLength?: number;
+  batchSize?: number;
+  kvCacheQuantization?: "fp16" | "fp8" | "int8";
+  headroomPct?: number;
+}
+
+export interface LlmSizingRecommendation {
+  gpuModel: string;
+  gpuCount: number;
+  vramPerGpuGb: number;
+  totalVramGb: number;
+  estimatedUtilizationPct: number;
+  notes: string;
+}
+
+export interface LlmSizingResult {
+  parameterCountBillions: number;
+  quantization: LlmQuantization;
+  mode: LlmWorkloadMode;
+  contextLength: number;
+  batchSize: number;
+  kvCacheQuantization: "fp16" | "fp8" | "int8";
+  weightsGb: number;
+  kvCacheGb: number;
+  trainingOverheadGb: number;
+  runtimeOverheadGb: number;
+  minimumVramGb: number;
+  recommendedVramGb: number;
+  recommendedConfigs: LlmSizingRecommendation[];
+}
+
+export interface OfferTcoComparisonOptions {
+  durationHours: number;
+  minTotalVramGb?: number;
+  storageGb?: number;
+  egressGb?: number;
+  defaultStorageCostPerGbMonthUsd?: number;
+  defaultEgressCostPerGbUsd?: number;
+  availableOnly?: boolean;
+  confirmedOnly?: boolean;
+  holderTier?: HolderTierId;
+  settlementAsset?: SettlementAsset;
+}
+
+export interface RankedGpuOfferTco {
+  offerId: string;
+  provider: ProviderId;
+  gpuModel: string;
+  gpuCount: number;
+  totalVramGb: number;
+  region: string;
+  pricePrecision: PricePrecision;
+  productCategory: ProductCategory;
+  hourlyPriceUsd: number;
+  pricePerGpuUsd: number;
+  breakdown: ComputeCostBreakdown;
+  deskFeeBps: number;
+  estimatedDeskFeeUsd: number;
+  totalWithDeskFeeUsd: number;
+  savingsVsMostExpensiveUsd: number;
+  sourceUrl: string;
+}
+
+export interface OfferTcoComparisonResult {
+  durationHours: number;
+  evaluatedCount: number;
+  eligibleCount: number;
+  holderTier: HolderTierId;
+  settlementAsset: SettlementAsset;
+  effectiveDeskFeeBps: number;
+  cheapestTotalUsd: number;
+  mostExpensiveTotalUsd: number;
+  spreadMultiplier: number;
+  ranked: RankedGpuOfferTco[];
+}
