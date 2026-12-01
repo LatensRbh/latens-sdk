@@ -34,13 +34,30 @@ export class LatensReadOnlyClient {
         if (query.available_only !== undefined) {
             params.set("available_only", query.available_only ? "true" : "false");
         }
+        if (query.sort)
+            params.set("sort", query.sort);
+        if (query.offset !== undefined)
+            params.set("offset", String(query.offset));
         if (query.limit !== undefined)
             params.set("limit", String(query.limit));
         const qs = params.toString();
         const raw = await this.requestJson(`/api/v1/agent/offers${qs ? `?${qs}` : ""}`);
         const list = raw.data ?? raw.offers ?? [];
+        const offset = raw.offset ?? query.offset ?? 0;
+        const limit = raw.limit ?? query.limit ?? 50;
+        const total = raw.total ?? list.length;
+        const nextOffset = raw.next_offset !== undefined
+            ? raw.next_offset
+            : offset + list.length < total
+                ? offset + list.length
+                : null;
         return {
             count: raw.count ?? list.length,
+            total,
+            offset,
+            limit,
+            sort: raw.sort ?? query.sort ?? "price_asc",
+            next_offset: nextOffset,
             offers: list,
             data: list,
             last_synced_at: raw.last_synced_at,
@@ -50,6 +67,21 @@ export class LatensReadOnlyClient {
         const raw = await this.requestJson("/api/v1/agent/models");
         const models = raw.data ?? raw.models ?? [];
         return { count: raw.count ?? models.length, models };
+    }
+    async getPriceHistory(query) {
+        const model = query.model?.trim() ?? "";
+        if (!model) {
+            throw new TypeError("model is required for getPriceHistory()");
+        }
+        const params = new URLSearchParams();
+        params.set("model", model);
+        if (query.window)
+            params.set("window", query.window);
+        if (query.interval)
+            params.set("interval", query.interval);
+        if (query.category)
+            params.set("category", query.category);
+        return this.requestJson(`/api/v1/agent/models/history?${params.toString()}`);
     }
     async calculateCost(input) {
         return this.requestJson("/api/v1/agent/calculate", {

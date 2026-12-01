@@ -3,6 +3,9 @@ import { isValidEvmAddress } from "./standing.js";
 import type {
   AgentCalculateInput,
   AgentOffersQuery,
+  AgentOffersSort,
+  GpuPriceHistoryQuery,
+  GpuPriceHistoryResponse,
   HolderTierId,
   LlmSizingInput,
   LlmSizingResult,
@@ -35,6 +38,11 @@ export class LatensReadOnlyClient {
 
   async listOffers(query: AgentOffersQuery = {}): Promise<{
     count: number;
+    total: number;
+    offset: number;
+    limit: number;
+    sort: AgentOffersSort;
+    next_offset: number | null;
     offers: NormalizedGpuOffer[];
     data: NormalizedGpuOffer[];
     last_synced_at?: string | null;
@@ -55,19 +63,41 @@ export class LatensReadOnlyClient {
     if (query.available_only !== undefined) {
       params.set("available_only", query.available_only ? "true" : "false");
     }
+    if (query.sort) params.set("sort", query.sort);
+    if (query.offset !== undefined) params.set("offset", String(query.offset));
     if (query.limit !== undefined) params.set("limit", String(query.limit));
 
     const qs = params.toString();
     const raw = await this.requestJson<{
       count: number;
+      total?: number;
+      offset?: number;
+      limit?: number;
+      sort?: AgentOffersSort;
+      next_offset?: number | null;
       data?: NormalizedGpuOffer[];
       offers?: NormalizedGpuOffer[];
       last_synced_at?: string | null;
     }>(`/api/v1/agent/offers${qs ? `?${qs}` : ""}`);
 
     const list = raw.data ?? raw.offers ?? [];
+    const offset = raw.offset ?? query.offset ?? 0;
+    const limit = raw.limit ?? query.limit ?? 50;
+    const total = raw.total ?? list.length;
+    const nextOffset =
+      raw.next_offset !== undefined
+        ? raw.next_offset
+        : offset + list.length < total
+          ? offset + list.length
+          : null;
+
     return {
       count: raw.count ?? list.length,
+      total,
+      offset,
+      limit,
+      sort: raw.sort ?? query.sort ?? "price_asc",
+      next_offset: nextOffset,
       offers: list,
       data: list,
       last_synced_at: raw.last_synced_at,
@@ -112,6 +142,24 @@ export class LatensReadOnlyClient {
     return { count: raw.count ?? models.length, models };
   }
 
+  async getPriceHistory(
+    query: GpuPriceHistoryQuery
+  ): Promise<GpuPriceHistoryResponse> {
+    const model = query.model?.trim() ?? "";
+    if (!model) {
+      throw new TypeError("model is required for getPriceHistory()");
+    }
+    const params = new URLSearchParams();
+    params.set("model", model);
+    if (query.window) params.set("window", query.window);
+    if (query.interval) params.set("interval", query.interval);
+    if (query.category) params.set("category", query.category);
+
+    return this.requestJson<GpuPriceHistoryResponse>(
+      `/api/v1/agent/models/history?${params.toString()}`
+    );
+  }
+
   async calculateCost(input: AgentCalculateInput): Promise<{
     read_only: boolean;
     deterministic: boolean;
@@ -134,6 +182,7 @@ export class LatensReadOnlyClient {
     };
     summary: {
       totalOffers: number;
+      filteredOffers?: number;
       connectedProviders: number;
       totalProviders: number;
       lastSyncedAt: string | null;

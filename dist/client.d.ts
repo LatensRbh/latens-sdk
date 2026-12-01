@@ -1,4 +1,4 @@
-import type { AgentCalculateInput, AgentOffersQuery, HolderTierId, LlmSizingInput, LlmSizingResult, NormalizedGpuOffer, OfferTcoComparisonOptions, OfferTcoComparisonResult, TokenStandingResponse } from "./types.js";
+import type { AgentCalculateInput, AgentOffersQuery, AgentOffersSort, GpuPriceHistoryQuery, GpuPriceHistoryResponse, HolderTierId, LlmSizingInput, LlmSizingResult, NormalizedGpuOffer, OfferTcoComparisonOptions, OfferTcoComparisonResult, TokenStandingResponse } from "./types.js";
 export interface LatensClientOptions {
     baseUrl?: string;
     walletAddress?: string;
@@ -13,6 +13,11 @@ export declare class LatensReadOnlyClient {
     constructor(options?: LatensClientOptions);
     listOffers(query?: AgentOffersQuery): Promise<{
         count: number;
+        total: number;
+        offset: number;
+        limit: number;
+        sort: AgentOffersSort;
+        next_offset: number | null;
         offers: NormalizedGpuOffer[];
         data: NormalizedGpuOffer[];
         last_synced_at?: string | null;
@@ -29,6 +34,7 @@ export declare class LatensReadOnlyClient {
             providers: string[];
         }>;
     }>;
+    getPriceHistory(query: GpuPriceHistoryQuery): Promise<GpuPriceHistoryResponse>;
     calculateCost(input: AgentCalculateInput): Promise<{
         read_only: boolean;
         deterministic: boolean;
@@ -45,6 +51,7 @@ export declare class LatensReadOnlyClient {
         };
         summary: {
             totalOffers: number;
+            filteredOffers?: number;
             connectedProviders: number;
             totalProviders: number;
             lastSyncedAt: string | null;

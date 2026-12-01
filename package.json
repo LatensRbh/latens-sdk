@@ -1,8 +1,11 @@
 {
   "name": "@latens/sdk",
-  "version": "1.2.0",
-  "description": "TypeScript SDK, GPU hardware normalizer, LLM VRAM sizing estimator, deterministic multi-offer TCO ranker, and $LTNS holder tier engine for the LATENS Read-Only Agent API v1.",
+  "version": "1.3.0",
+  "description": "TypeScript SDK, GPU hardware normalizer, price history client, LLM VRAM sizing estimator, deterministic multi-offer TCO ranker, and $LTNS holder tier engine for the LATENS Read-Only Agent API v1.",
   "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

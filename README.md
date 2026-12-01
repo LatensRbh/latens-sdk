@@ -1,19 +1,25 @@
 # `@latens/sdk`
 
-TypeScript SDK, GPU hardware taxonomy normalizer, deterministic LLM VRAM sizing estimator, multi-offer TCO ranker, and `$LTNS` on-chain utility client for the **LATENS Read-Only Agent API v1** ([https://latens.trade](https://latens.trade)).
+TypeScript SDK, GPU hardware taxonomy normalizer, 15-minute GPU price history client, deterministic LLM VRAM sizing estimator, multi-offer TCO ranker, and `$LTNS` on-chain utility client for the **LATENS Read-Only Agent API v1** ([https://latens.trade](https://latens.trade)).
 
 ## Capabilities
 
-- **Read-Only Multi-Cloud Discovery**: Query normalized GPU offers across **Vast.ai**, **Runpod**, **CUDO Compute**, **Vultr Cloud GPU**, **Akash Network**, **Lambda Cloud**, **Crusoe Cloud**, and **Scaleway**.
+- **Read-Only Multi-Cloud Discovery with Pagination**: Query and paginate normalized GPU offers across **Vast.ai**, **Runpod**, **CUDO Compute**, **Vultr Cloud GPU**, **Akash Network**, **Lambda Cloud**, **Crusoe Cloud**, and **Scaleway** with `offset`, `limit` (up to 100), `sort` (`price_asc` default, `price_desc`, `vram_desc`), `total`, and `next_offset`.
+- **Genuine Recorded GPU Price History (`getPriceHistory`)**: Fetch real 15-minute, hourly, or daily min/median/max price series from `/api/v1/agent/models/history` across `24h`, `7d`, and `30d` windows with zero backfill and zero interpolation.
 - **Deterministic LLM VRAM Estimator (`estimateLlmVramRequirements`)**: Computes parameter weights, GQA-aware KV cache, LoRA or full fine-tuning optimizer overhead, CUDA headroom, and compatible multi-GPU hardware layouts for any parameter count and quantization (`fp32`, `fp16`, `bf16`, `fp8`, `int8`, `q8_0`, `q4_k_m`, `int4`).
 - **Multi-Offer TCO Ranker (`rankOffersByTco` & `compareLiveOffersForWorkload`)**: Filters out unavailable or catalog-only listings, computes full TCO (hourly compute + persistent storage amortization + outbound egress), applies optional `$LTNS` Private Desk fee schedules, and reports exact savings spread across providers.
-- **Explicit Category & Precision Separation**: Preserves `confirmed_offer` vs `catalog_starting` pricing precision alongside explicit product categories (`dedicated_instance`, `secure_pod`, `community_pod`, `cloud_vm`, `bare_metal`, `decentralized_lease`, `interruptible_spot`).
 - **$LTNS Holder Standing & Throughput Scaling**: Pass `walletAddress` to attach `X-Latens-Wallet` automatically on every request (scaling rate limits from `60` up to `600` read RPM and `900` calculation RPM on Robinhood Chain `4663`), inspect live wallet standing via `getTokenStanding()`, and compute OTC Desk fee bps deterministically.
 - **Strict Security Boundary**: Read-only client design with zero wallet custody, zero delegated spending, and zero access to encrypted Private Compute Desk payloads.
 
 ## Installation
 
-Install directly from GitHub (prebuilt ESM + TypeScript declarations included, zero runtime dependencies):
+Install from npm (zero runtime dependencies):
+
+```bash
+npm install @latens/sdk
+```
+
+Or install directly from GitHub:
 
 ```bash
 npm install github:LatensRbh/latens-sdk
@@ -33,6 +39,24 @@ const client = new LatensReadOnlyClient({
   walletAddress: "0xe5e702641ea86f4ae6cc3cdaed2b886f976be044",
 });
 
+// 1. Query recorded 15-minute GPU price history
+const history = await client.getPriceHistory({
+  model: "H100",
+  window: "24h",
+  interval: "15m",
+});
+console.log(history.first_recorded_at, history.coverage_hours, history.points);
+
+// 2. Paginate through live offers (sorted by price_asc by default)
+const page1 = await client.listOffers({
+  min_vram_gb: 80,
+  sort: "price_asc",
+  offset: 0,
+  limit: 100,
+});
+console.log(`Fetched ${page1.count} of ${page1.total} matching offers; next_offset=${page1.next_offset}`);
+
+// 3. Size an LLM workload and rank live offers by full TCO
 const sizing = estimateLlmVramRequirements({
   parameterCountBillions: 70,
   quantization: "bf16",
@@ -40,12 +64,7 @@ const sizing = estimateLlmVramRequirements({
   contextLength: 16384,
 });
 
-const { offers } = await client.listOffers({
-  min_vram_gb: 80,
-  limit: 50,
-});
-
-const ranked = rankOffersByTco(offers, {
+const ranked = rankOffersByTco(page1.offers, {
   durationHours: 72,
   minTotalVramGb: sizing.recommendedVramGb,
   storageGb: 1000,
@@ -57,6 +76,12 @@ const ranked = rankOffersByTco(offers, {
 
 console.log(sizing.recommendedVramGb, ranked.ranked[0], ranked.spreadMultiplier);
 ```
+
+## `totalOffers` vs `filteredOffers`
+
+On `GET /api/v1/agent/status`:
+- `summary.totalOffers` counts all normalized catalog offers across all 8 providers, including currently unavailable listings.
+- `summary.filteredOffers` counts currently available offers (`availability_status != "unavailable"`), matching the exact total returned when paginating through `listOffers()` with default filters (`available_only: true`).
 
 ## $LTNS Tier Thresholds (`0x6c29b040f7d139c93d22f8d6e29b1528e3ca4bf9`)
 
@@ -72,6 +97,7 @@ Settling a Private Compute Desk RFQ in `$LTNS` applies an extra `15 bps` (`0.15%
 ## Live Endpoints
 
 - Base URL: `https://latens.trade`
+- Price History Endpoint: `https://latens.trade/api/v1/agent/models/history?model=H100&window=24h`
 - Utility & Wallet Inspector: `https://latens.trade/utility`
 - OpenAPI 3.1 Specification: `https://latens.trade/api/v1/openapi.json`
 - Changelog & Atom Feed: `https://latens.trade/changelog` · `https://latens.trade/feed.xml`

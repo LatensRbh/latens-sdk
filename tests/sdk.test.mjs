@@ -209,10 +209,18 @@ test("LatensReadOnlyClient attaches X-Latens-Wallet, maps query params, and comp
     },
   });
 
-  await client.listOffers({ gpu_model: "H100 SXM", max_hourly_usd: 3.5, limit: 10 });
+  await client.listOffers({
+    gpu_model: "H100 SXM",
+    max_hourly_usd: 3.5,
+    sort: "price_asc",
+    offset: 10,
+    limit: 10,
+  });
   assert.equal(capturedWallet, wallet);
   assert.ok(capturedUrl.includes("model=H100+SXM"));
   assert.ok(capturedUrl.includes("max_price_per_gpu_usd=3.5"));
+  assert.ok(capturedUrl.includes("sort=price_asc"));
+  assert.ok(capturedUrl.includes("offset=10"));
 
   const plan = await client.compareLiveOffersForWorkload({
     workload: { parameterCountBillions: 14, quantization: "q4_k_m", mode: "inference" },
@@ -220,4 +228,50 @@ test("LatensReadOnlyClient attaches X-Latens-Wallet, maps query params, and comp
   });
   assert.ok(plan.sizing.recommendedVramGb > 10);
   assert.equal(plan.comparison.durationHours, 24);
+});
+
+test("LatensReadOnlyClient.getPriceHistory queries /api/v1/agent/models/history with window and interval", async () => {
+  let requestedUrl = "";
+  const client = new LatensReadOnlyClient({
+    baseUrl: "https://latens.trade",
+    fetchImpl: async (input) => {
+      requestedUrl = String(input);
+      return new Response(
+        JSON.stringify({
+          object: "gpu_price_history",
+          read_only: true,
+          model: "H100",
+          window: "7d",
+          interval: "1h",
+          category: "all",
+          first_recorded_at: "2026-12-01T21:15:00Z",
+          coverage_hours: 1,
+          points: [
+            {
+              t: "2026-12-01T21:00:00Z",
+              min: 1.7344,
+              median: 2.39,
+              max: 3.29,
+              offers: 13,
+              providers: 4,
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    },
+  });
+
+  const history = await client.getPriceHistory({
+    model: "H100",
+    window: "7d",
+    interval: "1h",
+  });
+  assert.ok(requestedUrl.includes("/api/v1/agent/models/history?"));
+  assert.ok(requestedUrl.includes("model=H100"));
+  assert.ok(requestedUrl.includes("window=7d"));
+  assert.ok(requestedUrl.includes("interval=1h"));
+  assert.equal(history.object, "gpu_price_history");
+  assert.equal(history.points.length, 1);
+  assert.equal(history.points[0].min, 1.7344);
 });

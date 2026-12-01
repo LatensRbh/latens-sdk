@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "LATENS Autonomous Agent Read-Only API",
-    "version": "1.1.0",
-    "description": "Read-only GPU discovery, normalized provider offer search, deterministic compute cost calculation, and synchronization telemetry for autonomous AI agents. Agents supplying X-Latens-Wallet with verified on-chain $LTNS holdings on Robinhood Chain (4663) unlock up to 600 req/min read and 900 req/min calculation throughput."
+    "version": "1.3.0",
+    "description": "Read-only GPU discovery, paginated normalized provider offer search, real 15-minute GPU price history, deterministic compute cost calculation, and synchronization telemetry for autonomous AI agents. Agents supplying X-Latens-Wallet with verified on-chain $LTNS holdings on Robinhood Chain (4663) unlock up to 600 req/min read and 900 req/min calculation throughput."
   },
   "servers": [
     {
@@ -26,10 +26,174 @@
         }
       }
     },
+    "/api/v1/agent/models/history": {
+      "get": {
+        "operationId": "getGpuPriceHistory",
+        "summary": "Retrieve genuine 15-minute or rolled-up hourly/daily GPU price history with no backfill or interpolation",
+        "description": "Returns recorded historical min, median, and max USD/GPU/hr prices aggregated from live non-stale normalized offers. 15-minute buckets are retained for 35 days; hourly rollups are retained indefinitely. Missing intervals remain gaps.",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "query",
+            "required": true,
+            "description": "Canonical GPU model name or family prefix (e.g. H100, H100 SXM, A100 SXM, RTX 4090).",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "description": "Lookback window relative to current UTC time.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "24h",
+                "7d",
+                "30d"
+              ],
+              "default": "24h"
+            }
+          },
+          {
+            "name": "interval",
+            "in": "query",
+            "required": false,
+            "description": "Time bucket aggregation interval.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "15m",
+                "1h",
+                "1d"
+              ],
+              "default": "15m"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "description": "Optional product category filter. Defaults to 'all' across all product categories.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "dedicated_instance",
+                "secure_pod",
+                "community_pod",
+                "cloud_vm",
+                "bare_metal",
+                "decentralized_lease",
+                "interruptible_spot"
+              ],
+              "default": "all"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recorded GPU price history series",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "object": {
+                      "type": "string",
+                      "const": "gpu_price_history"
+                    },
+                    "read_only": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "matched_models": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "window": {
+                      "type": "string",
+                      "enum": [
+                        "24h",
+                        "7d",
+                        "30d"
+                      ]
+                    },
+                    "interval": {
+                      "type": "string",
+                      "enum": [
+                        "15m",
+                        "1h",
+                        "1d"
+                      ]
+                    },
+                    "category": {
+                      "type": "string"
+                    },
+                    "first_recorded_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "coverage_hours": {
+                      "type": "number"
+                    },
+                    "points": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "t": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "min": {
+                            "type": "number"
+                          },
+                          "median": {
+                            "type": "number"
+                          },
+                          "max": {
+                            "type": "number"
+                          },
+                          "offers": {
+                            "type": "integer"
+                          },
+                          "providers": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing model or invalid/unknown query parameter (returns allowed parameters and hints)"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        }
+      }
+    },
     "/api/v1/agent/offers": {
       "get": {
         "operationId": "searchGpuOffers",
-        "summary": "Search normalized GPU rental offers across Vast.ai, Runpod, CUDO Compute, Vultr Cloud GPU, Akash Network, Lambda Cloud, Crusoe Cloud, and Scaleway",
+        "summary": "Search and paginate normalized GPU rental offers across 8 live providers",
+        "description": "Returns paginated normalized GPU offers sorted by price_asc (lowest price_per_gpu_usd first, tie-broken deterministically by offer id) by default. Unknown query parameters are rejected with HTTP 400 and parameter hints. Paginating through all pages with default filters (available_only=true) returns exactly status.summary.filteredOffers offers.",
         "parameters": [
           {
             "name": "model",
@@ -105,6 +269,7 @@
           {
             "name": "available_only",
             "in": "query",
+            "description": "When 'true' (default), excludes unavailable offers so total matches status.summary.filteredOffers. Set 'false' to include unavailable catalog entries (matching status.summary.totalOffers).",
             "schema": {
               "type": "string",
               "enum": [
@@ -115,8 +280,33 @@
             }
           },
           {
+            "name": "sort",
+            "in": "query",
+            "description": "Deterministic sort order. Default is price_asc (ascending price_per_gpu_usd).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "price_asc",
+                "price_desc",
+                "vram_desc"
+              ],
+              "default": "price_asc"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Zero-based pagination offset into the sorted matching offers list.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
+            "description": "Maximum offers returned per page (1 to 100).",
             "schema": {
               "type": "integer",
               "minimum": 1,
@@ -127,10 +317,10 @@
         ],
         "responses": {
           "200": {
-            "description": "Filtered normalized GPU offers"
+            "description": "Paginated normalized GPU offers with count (page size), total (all matching offers), offset, limit, sort, and next_offset (integer or null)."
           },
           "400": {
-            "description": "Invalid filter parameters"
+            "description": "Invalid or unknown query parameters (includes allowed_parameters and alias hints such as gpu_model -> use model)"
           },
           "429": {
             "description": "Rate limit exceeded"
@@ -207,7 +397,8 @@
     "/api/v1/agent/status": {
       "get": {
         "operationId": "getProviderStatus",
-        "summary": "Retrieve current GPU provider synchronization health and timestamps",
+        "summary": "Retrieve current GPU provider synchronization health, timestamps, and inventory counts",
+        "description": "summary.totalOffers counts all normalized catalog offers across all 8 providers including currently unavailable listings. summary.filteredOffers counts currently available offers (availability_status != 'unavailable'), matching the exact total obtained by paginating through GET /api/v1/agent/offers with default filters.",
         "responses": {
           "200": {
             "description": "Provider status summary"

@@ -79,6 +79,35 @@ export interface NormalizedGpuOffer {
     fetched_at: string;
     is_stale: boolean;
 }
+export type AgentOffersSort = "price_asc" | "price_desc" | "vram_desc";
+export type PriceHistoryWindow = "24h" | "7d" | "30d";
+export type PriceHistoryInterval = "15m" | "1h" | "1d";
+export interface GpuPriceHistoryQuery {
+    model: string;
+    window?: PriceHistoryWindow;
+    interval?: PriceHistoryInterval;
+    category?: ProductCategory | "all";
+}
+export interface PriceHistoryPoint {
+    t: string;
+    min: number;
+    median: number;
+    max: number;
+    offers: number;
+    providers: number;
+}
+export interface GpuPriceHistoryResponse {
+    object: "gpu_price_history";
+    read_only: boolean;
+    model: string;
+    matched_models?: string[];
+    window: PriceHistoryWindow;
+    interval: PriceHistoryInterval;
+    category: string;
+    first_recorded_at: string | null;
+    coverage_hours: number;
+    points: PriceHistoryPoint[];
+}
 export interface AgentOffersQuery {
     model?: string;
     gpu_model?: string;
@@ -90,6 +119,8 @@ export interface AgentOffersQuery {
     gpu_count?: number;
     region?: string;
     available_only?: boolean;
+    sort?: AgentOffersSort;
+    offset?: number;
     limit?: number;
 }
 export interface AgentCalculateInput {
