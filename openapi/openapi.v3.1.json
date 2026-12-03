@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "LATENS Autonomous Agent Discovery & x402 Execution API",
-    "version": "1.5.0",
-    "description": "Normalized multi-cloud GPU discovery across 8 providers, genuine 15-minute GPU price history, deterministic compute cost calculation, and HTTP 402 (x402) payment-gated autonomous GPU node execution settled on Robinhood Chain (4663) in $LTNS, USDG, and ETH."
+    "title": "LATENS Autonomous Agent Discovery, Staking & x402 Execution API",
+    "version": "1.6.0",
+    "description": "Normalized multi-cloud GPU discovery across 8 providers, genuine 15-minute GPU price history, deterministic compute cost calculation, on-chain $LTNS staking telemetry, and HTTP 402 (x402) payment-gated autonomous GPU node execution settled on Robinhood Chain (4663) in $LTNS, USDG, and ETH."
   },
   "servers": [
     {
@@ -520,6 +520,17 @@
           },
           "401": {
             "description": "Missing or expired Bearer rentalAccessToken"
+          }
+        }
+      }
+    },
+    "/api/v1/staking": {
+      "get": {
+        "operationId": "getStakingPoolSnapshot",
+        "summary": "Inspect live on-chain $LTNS staking contract state, Vault reserve balance, APR tiers, and Open-Market Buyback ledger on Robinhood Chain (4663)",
+        "responses": {
+          "200": {
+            "description": "Live LatensStakingRewards pool snapshot, epoch history, and buyback ledger"
           }
         }
       }
