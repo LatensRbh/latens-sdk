@@ -1,4 +1,4 @@
-import type { AgentCalculateInput, AgentOffersQuery, AgentOffersSort, GpuPriceHistoryQuery, GpuPriceHistoryResponse, HolderTierId, LlmSizingInput, LlmSizingResult, NormalizedGpuOffer, OfferTcoComparisonOptions, OfferTcoComparisonResult, TokenStandingResponse } from "./types.js";
+import type { AgentCalculateInput, AgentOffersQuery, AgentOffersSort, GpuPriceHistoryQuery, GpuPriceHistoryResponse, HolderTierId, LlmSizingInput, LlmSizingResult, NormalizedGpuOffer, OfferTcoComparisonOptions, OfferTcoComparisonResult, TokenStandingResponse, X402ExecutionReceipt, X402QuoteChallenge, X402QuoteRequestInput } from "./types.js";
 export interface LatensClientOptions {
     baseUrl?: string;
     walletAddress?: string;
@@ -75,4 +75,19 @@ export declare class LatensReadOnlyClient {
         comparison: OfferTcoComparisonResult;
     }>;
     private requestJson;
+    requestX402Quote(input: X402QuoteRequestInput): Promise<X402QuoteChallenge>;
+    settleX402Execution(params: {
+        quoteId: string;
+        txHash: string;
+        payer?: string;
+    }): Promise<X402ExecutionReceipt>;
+    getAgentRentalStatus(rentalId: string, rentalAccessToken: string): Promise<{
+        object: string;
+        rental: Record<string, unknown>;
+    }>;
+    terminateAgentRental(rentalId: string, rentalAccessToken: string): Promise<{
+        object: string;
+        rental: Record<string, unknown>;
+    }>;
 }
+export declare const LatensAgentClient: typeof LatensReadOnlyClient;

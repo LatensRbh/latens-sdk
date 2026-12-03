@@ -126,8 +126,9 @@ export class LatensReadOnlyClient {
         try {
             const headers = {
                 Accept: "application/json",
+                ...(init?.headers ?? {}),
             };
-            if (this.walletAddress) {
+            if (this.walletAddress && !headers["X-Latens-Wallet"]) {
                 headers["X-Latens-Wallet"] = this.walletAddress;
             }
             if (init?.body !== undefined) {
@@ -139,7 +140,7 @@ export class LatensReadOnlyClient {
                 body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
                 signal: controller.signal,
             });
-            if (!res.ok) {
+            if (!res.ok && !(init?.allowStatuses ?? []).includes(res.status)) {
                 throw new Error(`LATENS API HTTP ${res.status} on ${pathname}`);
             }
             return (await res.json());
@@ -148,4 +149,46 @@ export class LatensReadOnlyClient {
             clearTimeout(timer);
         }
     }
+    async requestX402Quote(input) {
+        return this.requestJson("/api/v1/agent/execute", {
+            method: "POST",
+            body: {
+                walletAddress: input.walletAddress ?? this.walletAddress ?? undefined,
+                ...input,
+            },
+            allowStatuses: [402],
+        });
+    }
+    async settleX402Execution(params) {
+        const encoded = Buffer.from(JSON.stringify({
+            quoteId: params.quoteId,
+            txHash: params.txHash,
+            payer: params.payer ?? this.walletAddress ?? undefined,
+        }), "utf8").toString("base64");
+        return this.requestJson("/api/v1/agent/execute", {
+            method: "POST",
+            headers: {
+                "X-Payment": encoded,
+                ...(params.payer ? { "X-Latens-Wallet": params.payer } : {}),
+            },
+            body: {},
+        });
+    }
+    async getAgentRentalStatus(rentalId, rentalAccessToken) {
+        return this.requestJson(`/api/v1/agent/rentals/${encodeURIComponent(rentalId)}`, {
+            method: "GET",
+            headers: {
+                Authorization: `Bearer ${rentalAccessToken.replace(/^Bearer\s+/i, "")}`,
+            },
+        });
+    }
+    async terminateAgentRental(rentalId, rentalAccessToken) {
+        return this.requestJson(`/api/v1/agent/rentals/${encodeURIComponent(rentalId)}`, {
+            method: "DELETE",
+            headers: {
+                Authorization: `Bearer ${rentalAccessToken.replace(/^Bearer\s+/i, "")}`,
+            },
+        });
+    }
 }
+export const LatensAgentClient = LatensReadOnlyClient;

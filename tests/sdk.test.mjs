@@ -275,3 +275,64 @@ test("LatensReadOnlyClient.getPriceHistory queries /api/v1/agent/models/history 
   assert.equal(history.points.length, 1);
   assert.equal(history.points[0].min, 1.7344);
 });
+
+test("LatensReadOnlyClient x402 methods handle HTTP 402 challenges and X-Payment settlement", async () => {
+  let seenXPayment = "";
+  const client = new LatensReadOnlyClient({
+    baseUrl: "https://latens.trade",
+    walletAddress: "0x4f0c00000000000000000000000000000000a444",
+    fetchImpl: async (_input, init) => {
+      const hdrs = init?.headers ?? {};
+      if (hdrs["X-Payment"]) {
+        seenXPayment = hdrs["X-Payment"];
+        return new Response(
+          JSON.stringify({
+            object: "x402_execution_receipt",
+            settled: true,
+            rental: { id: "11111111-1111-4111-8111-111111111111", status: "provisioning" },
+            credentials: {
+              rentalAccessToken: "latens_x402_tok.sig",
+              pollEndpoint: "/api/v1/agent/rentals/11111111-1111-4111-8111-111111111111",
+              authorizationHeader: "Bearer latens_x402_tok.sig",
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          object: "x402_payment_required",
+          x402Version: 1,
+          error: "PAYMENT_REQUIRED",
+          message: "Pay on Robinhood Chain 4663",
+          quote: {
+            id: "11111111-1111-4111-8111-111111111111",
+            rentalCode: "VRN-AA11BB",
+            paymentAsset: "LTNS",
+            paymentAmountRaw: "15000000000000000000000",
+            totalUsd: 0.62,
+          },
+          accepts: [{ scheme: "evm-transfer", chainId: 4663 }],
+        }),
+        { status: 402, headers: { "Content-Type": "application/json" } }
+      );
+    },
+  });
+
+  const challenge = await client.requestX402Quote({
+    gpuModel: "RTX 4090",
+    durationHours: 2,
+    paymentAsset: "LTNS",
+    sshPublicKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGx0bnNhZ2VudGtleXhhbXBsZQ== agent@latens",
+    maxSpendUsd: 5,
+  });
+  assert.equal(challenge.object, "x402_payment_required");
+  assert.equal(challenge.quote.rentalCode, "VRN-AA11BB");
+
+  const receipt = await client.settleX402Execution({
+    quoteId: challenge.quote.id,
+    txHash: "0x" + "a".repeat(64),
+  });
+  assert.equal(receipt.settled, true);
+  assert.ok(seenXPayment.length > 20);
+});

@@ -276,3 +276,60 @@ export interface OfferTcoComparisonResult {
   spreadMultiplier: number;
   ranked: RankedGpuOfferTco[];
 }
+
+export interface X402QuoteRequestInput {
+  walletAddress?: string;
+  offerId?: string;
+  gpuModel?: string;
+  gpuCount?: number;
+  minVramGb?: number;
+  durationHours?: number;
+  diskGb?: number;
+  dockerImage?: string;
+  runtype?: "ssh_direct" | "ssh" | "jupyter_direct";
+  paymentAsset?: "LTNS" | "USDG" | "ETH";
+  sshPublicKey: string;
+  maxSpendUsd?: number;
+}
+
+export interface X402QuoteChallenge {
+  object: "x402_payment_required";
+  x402Version: number;
+  error: string;
+  message: string;
+  quote: {
+    id: string;
+    rentalCode: string;
+    offerId: string;
+    gpuModel: string;
+    gpuCount: number;
+    vramPerGpuGb: number;
+    region: string;
+    durationHours: number;
+    diskGb: number;
+    dockerImage: string;
+    hourlyPriceUsd: number;
+    platformFeeBps: number;
+    totalUsd: number;
+    holderTier: HolderTierId;
+    paymentAsset: "LTNS" | "USDG" | "ETH";
+    paymentAmountRaw: string;
+    paymentAmountFormatted: string;
+    treasuryWallet: string;
+    escrowContract: string | null;
+    escrowLeaseId: string;
+    quoteExpiresAt: string;
+  };
+  accepts: Array<Record<string, unknown>>;
+}
+
+export interface X402ExecutionReceipt {
+  object: "x402_execution_receipt";
+  settled: boolean;
+  rental: Record<string, unknown>;
+  credentials: {
+    rentalAccessToken: string;
+    pollEndpoint: string;
+    authorizationHeader: string;
+  };
+}

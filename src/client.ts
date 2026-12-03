@@ -13,6 +13,9 @@ import type {
   OfferTcoComparisonOptions,
   OfferTcoComparisonResult,
   TokenStandingResponse,
+  X402ExecutionReceipt,
+  X402QuoteChallenge,
+  X402QuoteRequestInput,
 } from "./types.js";
 
 export interface LatensClientOptions {
@@ -240,15 +243,21 @@ export class LatensReadOnlyClient {
 
   private async requestJson<T>(
     pathname: string,
-    init?: { method?: "GET" | "POST"; body?: unknown }
+    init?: {
+      method?: "GET" | "POST" | "DELETE";
+      body?: unknown;
+      headers?: Record<string, string>;
+      allowStatuses?: number[];
+    }
   ): Promise<T> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
       const headers: Record<string, string> = {
         Accept: "application/json",
+        ...(init?.headers ?? {}),
       };
-      if (this.walletAddress) {
+      if (this.walletAddress && !headers["X-Latens-Wallet"]) {
         headers["X-Latens-Wallet"] = this.walletAddress;
       }
       if (init?.body !== undefined) {
@@ -261,7 +270,7 @@ export class LatensReadOnlyClient {
         body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
         signal: controller.signal,
       });
-      if (!res.ok) {
+      if (!res.ok && !(init?.allowStatuses ?? []).includes(res.status)) {
         throw new Error(`LATENS API HTTP ${res.status} on ${pathname}`);
       }
       return (await res.json()) as T;
@@ -269,4 +278,65 @@ export class LatensReadOnlyClient {
       clearTimeout(timer);
     }
   }
+
+  async requestX402Quote(input: X402QuoteRequestInput): Promise<X402QuoteChallenge> {
+    return this.requestJson<X402QuoteChallenge>("/api/v1/agent/execute", {
+      method: "POST",
+      body: {
+        walletAddress: input.walletAddress ?? this.walletAddress ?? undefined,
+        ...input,
+      },
+      allowStatuses: [402],
+    });
+  }
+
+  async settleX402Execution(params: {
+    quoteId: string;
+    txHash: string;
+    payer?: string;
+  }): Promise<X402ExecutionReceipt> {
+    const encoded = Buffer.from(
+      JSON.stringify({
+        quoteId: params.quoteId,
+        txHash: params.txHash,
+        payer: params.payer ?? this.walletAddress ?? undefined,
+      }),
+      "utf8"
+    ).toString("base64");
+
+    return this.requestJson<X402ExecutionReceipt>("/api/v1/agent/execute", {
+      method: "POST",
+      headers: {
+        "X-Payment": encoded,
+        ...(params.payer ? { "X-Latens-Wallet": params.payer } : {}),
+      },
+      body: {},
+    });
+  }
+
+  async getAgentRentalStatus(
+    rentalId: string,
+    rentalAccessToken: string
+  ): Promise<{ object: string; rental: Record<string, unknown> }> {
+    return this.requestJson(`/api/v1/agent/rentals/${encodeURIComponent(rentalId)}`, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${rentalAccessToken.replace(/^Bearer\s+/i, "")}`,
+      },
+    });
+  }
+
+  async terminateAgentRental(
+    rentalId: string,
+    rentalAccessToken: string
+  ): Promise<{ object: string; rental: Record<string, unknown> }> {
+    return this.requestJson(`/api/v1/agent/rentals/${encodeURIComponent(rentalId)}`, {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${rentalAccessToken.replace(/^Bearer\s+/i, "")}`,
+      },
+    });
+  }
 }
+
+export const LatensAgentClient = LatensReadOnlyClient;

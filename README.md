@@ -75,6 +75,17 @@ const ranked = rankOffersByTco(page1.offers, {
 });
 
 console.log(sizing.recommendedVramGb, ranked.ranked[0], ranked.spreadMultiplier);
+
+// Phase 03: HTTP 402 (x402) Autonomous GPU Execution on Robinhood Chain (4663)
+const challenge = await client.requestX402Quote({
+  gpuModel: "RTX 4090",
+  durationHours: 2,
+  paymentAsset: "LTNS",
+  sshPublicKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA... agent@latens",
+  maxSpendUsd: 5.0,
+});
+// After broadcasting challenge.quote.paymentAmountRaw on Chain 4663:
+// const receipt = await client.settleX402Execution({ quoteId: challenge.quote.id, txHash });
 ```
 
 ## `totalOffers` vs `filteredOffers`

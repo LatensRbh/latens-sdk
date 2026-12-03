@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "LATENS Autonomous Agent Read-Only API",
-    "version": "1.3.0",
-    "description": "Read-only GPU discovery, paginated normalized provider offer search, real 15-minute GPU price history, deterministic compute cost calculation, and synchronization telemetry for autonomous AI agents. Agents supplying X-Latens-Wallet with verified on-chain $LTNS holdings on Robinhood Chain (4663) unlock up to 600 req/min read and 900 req/min calculation throughput."
+    "title": "LATENS Autonomous Agent Discovery & x402 Execution API",
+    "version": "1.5.0",
+    "description": "Normalized multi-cloud GPU discovery across 8 providers, genuine 15-minute GPU price history, deterministic compute cost calculation, and HTTP 402 (x402) payment-gated autonomous GPU node execution settled on Robinhood Chain (4663) in $LTNS, USDG, and ETH."
   },
   "servers": [
     {
@@ -402,6 +402,124 @@
         "responses": {
           "200": {
             "description": "Provider status summary"
+          }
+        }
+      }
+    },
+    "/api/v1/agent/execute": {
+      "post": {
+        "operationId": "executeAutonomousGpuLeaseX402",
+        "summary": "HTTP 402 (x402) payment-gated autonomous GPU provisioning on Robinhood Chain (4663)",
+        "description": "Step 1 (unpaid): send desired GPU spec, sshPublicKey, paymentAsset (LTNS, USDG, or ETH), and maxSpendUsd ceiling with X-Latens-Wallet header; returns HTTP 402 Payment Required with exact Robinhood Chain (4663) payment quote and WWW-Authenticate x402 challenge. Step 2 (settled): broadcast on-chain transfer or LatensComputeEscrow lock from the agent wallet and retry with X-Payment header containing base64 JSON {quoteId, txHash}; verifies receipt on-chain and provisions live SSH container, returning HTTP 200 with rentalAccessToken.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "walletAddress": {
+                    "type": "string"
+                  },
+                  "offerId": {
+                    "type": "string"
+                  },
+                  "gpuModel": {
+                    "type": "string"
+                  },
+                  "gpuCount": {
+                    "type": "integer",
+                    "default": 1
+                  },
+                  "durationHours": {
+                    "type": "integer",
+                    "default": 2
+                  },
+                  "diskGb": {
+                    "type": "integer",
+                    "default": 80
+                  },
+                  "dockerImage": {
+                    "type": "string"
+                  },
+                  "paymentAsset": {
+                    "type": "string",
+                    "enum": [
+                      "LTNS",
+                      "USDG",
+                      "ETH"
+                    ],
+                    "default": "LTNS"
+                  },
+                  "sshPublicKey": {
+                    "type": "string"
+                  },
+                  "maxSpendUsd": {
+                    "type": "number",
+                    "default": 25
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Verified on-chain settlement receipt, provisioned container details, and Bearer rentalAccessToken"
+          },
+          "400": {
+            "description": "Validation error, spend cap exceeded, or unverified payment receipt"
+          },
+          "402": {
+            "description": "x402 Payment Required challenge with quoteId, exact token/wei amount, and settlement instructions"
+          }
+        }
+      }
+    },
+    "/api/v1/agent/rentals/{id}": {
+      "get": {
+        "operationId": "getAgentRentalStatus",
+        "summary": "Poll live SSH host, port, and container lifecycle status using x402 Bearer rentalAccessToken",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Hydrated SSH host, port, and lease expiry"
+          },
+          "401": {
+            "description": "Missing or expired Bearer rentalAccessToken"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "terminateAgentRental",
+        "summary": "Terminate an active autonomous GPU instance using x402 Bearer rentalAccessToken",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Instance terminated"
+          },
+          "401": {
+            "description": "Missing or expired Bearer rentalAccessToken"
           }
         }
       }
